@@ -1,162 +1,31 @@
-<!doctype html>
-<html lang="en">
+<!DOCTYPE html>
+<html lang="en" class="dark">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>FretDeck</title>
-  <link rel="stylesheet" href="./styles.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>FretDeck — Repertoire, Practice &amp; Setlist Manager</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            surface: '#0b0f17',
+            panel: '#121826',
+            card: '#182032'
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="stylesheet" href="./styles.css" />
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
 </head>
 <body>
-  <div id="fd-error-banner" class="fd-error-banner" hidden role="alert" aria-live="assertive">
-    <div class="fd-error-head">
-      <strong>Runtime Error</strong>
-      <button type="button" id="fd-error-clear" class="btn btn-ghost btn-sm">Dismiss</button>
-    </div>
-    <pre id="fd-error-text"></pre>
-  </div>
-
-  <header class="topbar">
-    <div class="topbar-inner">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true">FD</span>
-        <div>
-          <h1>FretDeck</h1>
-          <p class="subtitle">Setlists, tones &amp; practice</p>
-        </div>
-      </div>
-
-      <nav class="tabs" aria-label="Primary sections">
-        <button type="button" class="tab-btn is-active" data-tab="library">Library</button>
-        <button type="button" class="tab-btn" data-tab="practice">Practice</button>
-        <button type="button" class="tab-btn" data-tab="stage">Stage</button>
-        <button type="button" class="tab-btn" data-tab="setlists">Setlists</button>
-        <button type="button" class="tab-btn" data-tab="rigs">Rigs</button>
-      </nav>
-
-      <div class="topbar-actions">
-        <button type="button" id="btn-open-import" class="btn btn-ghost">Import</button>
-        <button type="button" id="btn-open-export" class="btn btn-secondary">Export</button>
-      </div>
-    </div>
-  </header>
-
-  <main id="app" class="app-main"></main>
-
-  <div id="modal-root" aria-live="polite"></div>
-  <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
-
-  <script>
-    (function () {
-      const banner = document.getElementById('fd-error-banner');
-      const textEl = document.getElementById('fd-error-text');
-      const clearBtn = document.getElementById('fd-error-clear');
-
-      function showError(label, detail) {
-        if (!banner || !textEl) return;
-        const line = `[${new Date().toLocaleTimeString()}] ${label}: ${detail}`;
-        textEl.textContent = textEl.textContent ? `${textEl.textContent}\n\n${line}` : line;
-        banner.hidden = false;
-      }
-
-      window.addEventListener('error', (event) => {
-        const loc = event.filename ? ` (${event.filename}:${event.lineno || 0})` : '';
-        showError('Error', `${event.message || 'Unknown error'}${loc}`);
-      });
-
-      window.addEventListener('unhandledrejection', (event) => {
-        const reason = event.reason && (event.reason.stack || event.reason.message || String(event.reason));
-        showError('Unhandled Promise', reason || 'Rejected promise');
-      });
-
-      if (clearBtn) {
-        clearBtn.addEventListener('click', () => {
-          textEl.textContent = '';
-          banner.hidden = true;
-        });
-      }
-    })();
-  </script>
-  <script src="./app.js" defer></script>
-</body>
-</html>
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>FretDeck</title>
-  <link rel="stylesheet" href="./styles.css">
-</head>
-<body>
-  <div id="fd-error-banner" class="fd-error-banner" hidden role="alert" aria-live="assertive">
-    <div class="fd-error-head">
-      <strong>Runtime Error</strong>
-      <button type="button" id="fd-error-clear" class="btn btn-ghost btn-sm">Dismiss</button>
-    </div>
-    <pre id="fd-error-text"></pre>
-  </div>
-
-  <header class="topbar">
-    <div class="topbar-inner">
-      <div class="brand">
-        <span class="brand-mark" aria-hidden="true">FD</span>
-        <div>
-          <h1>FretDeck</h1>
-          <p class="subtitle">Setlists, tones &amp; practice</p>
-        </div>
-      </div>
-
-      <nav class="tabs" aria-label="Primary sections">
-        <button type="button" class="tab-btn is-active" data-tab="library">Library</button>
-        <button type="button" class="tab-btn" data-tab="practice">Practice</button>
-        <button type="button" class="tab-btn" data-tab="stage">Stage</button>
-        <button type="button" class="tab-btn" data-tab="setlists">Setlists</button>
-        <button type="button" class="tab-btn" data-tab="rigs">Rigs</button>
-      </nav>
-
-      <div class="topbar-actions">
-        <button type="button" id="btn-open-import" class="btn btn-ghost">Import</button>
-        <button type="button" id="btn-open-export" class="btn btn-secondary">Export</button>
-      </div>
-    </div>
-  </header>
-
-  <main id="app" class="app-main"></main>
-
-  <div id="modal-root" aria-live="polite"></div>
-  <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
-
-  <script>
-    (function () {
-      const banner = document.getElementById('fd-error-banner');
-      const textEl = document.getElementById('fd-error-text');
-      const clearBtn = document.getElementById('fd-error-clear');
-
-      function showError(label, detail) {
-        if (!banner || !textEl) return;
-        const line = `[${new Date().toLocaleTimeString()}] ${label}: ${detail}`;
-        textEl.textContent = textEl.textContent ? `${textEl.textContent}\n\n${line}` : line;
-        banner.hidden = false;
-      }
-
-      window.addEventListener('error', (event) => {
-        const loc = event.filename ? ` (${event.filename}:${event.lineno || 0})` : '';
-        showError('Error', `${event.message || 'Unknown error'}${loc}`);
-      });
-
-      window.addEventListener('unhandledrejection', (event) => {
-        const reason = event.reason && (event.reason.stack || event.reason.message || String(event.reason));
-        showError('Unhandled Promise', reason || 'Rejected promise');
-      });
-
-      if (clearBtn) {
-        clearBtn.addEventListener('click', () => {
-          textEl.textContent = '';
-          banner.hidden = true;
-        });
-      }
-    })();
-  </script>
-  <script src="./app.js" defer></script>
+  <div id="root"></div>
+  <script type="text/babel" data-presets="react" src="./app.js"></script>
 </body>
 </html>
