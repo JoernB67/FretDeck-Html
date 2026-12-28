@@ -4,6 +4,19 @@ All notable changes to FretDeck are documented in this file.
 
 ## Unreleased
 
+## 2026-12-28 — Realistic Icons, Song Headers & Pedal Popup Editor
+
+### Added
+- **Upgraded realistic `GuitarSVG` & `PedalSVG` artwork**: added neck, frets, tuners, strings, shading gloss, pickups/soundholes, pickguards, f-holes (Gretsch), sunburst gradient (Telecaster), binding (Les Paul), and live-rotating knob pointers + side jacks/beveled footswitches on pedals.
+- **Per-song pedal selection (up to 4) & popup editor (`PedalSettingsModal`)**:
+  - Select up to 4 pedals per song inside `SongEditorModal`.
+  - Selected pedals render as clickable icons on each Library song tile and in the Practice/Stage Mode song header row.
+  - Clicking any pedal icon opens a popup to toggle Active/Bypassed, tweak each knob slider (with live SVG knob rotation), reset to Rig Ref defaults, remove from song, and save back to `localStorage`.
+  - Added backwards-compatible `selectedPedals` normalization (automatically derived from active `pedalSettings` for older backups/`localStorage` songs).
+
+### Changed
+- **Distinctive song headers in Practice & Stage Mode (`SongHeaderMeta`)**: framed larger song guitar icon plus color-coded pills for Guitar, Amp Preset, Tuning, Capo (`Capo N` amber / `No Capo` muted), Tronical bank (with indicator dot), BPM (Stage Mode), and clickable pedal icons.
+
 ## 2026-12-28 — Guitars Catalog, Icons & Capo Position
 
 ### Added
