@@ -37,7 +37,48 @@ const PEDAL_META = [
 
 const GUITAR_TYPES = ['Stratocaster', 'Les Paul', 'Hollowbody', 'Acoustic'];
 const TRONICAL_BANKS = ['None', 'Red', 'Green'];
-const TRONICAL_SLOTS = ['', '1', '2', '3', '4', '5', '6'];
+const TRONICAL_SLOTS = ['', 'E', 'A', 'D', 'G', 'B', 'e', '1', '2', '3', '4', '5', '6'];
+
+const TUNING_BANKS = {
+  red: {
+    name: 'Red Main Tuning Preset bank',
+    presets: {
+      E: 'standard',
+      A: 'DADGAD',
+      D: 'whole step',
+      G: 'drop D',
+      B: 'E flat',
+      e: 'double drop D'
+    }
+  },
+  green: {
+    name: 'Green Main Tuning Preset Bank',
+    presets: {
+      E: 'open E',
+      A: 'open A',
+      D: 'open D',
+      G: 'open G',
+      B: 'dobro',
+      e: 'all 4ths'
+    }
+  }
+};
+
+const TUNING_PRESET_LIST = Object.entries(TUNING_BANKS).flatMap(([bankKey, bankObj]) =>
+  Object.entries(bankObj.presets).map(([slotKey, label]) => ({
+    bankKey,
+    bank: bankKey === 'red' ? 'Red' : 'Green',
+    bankName: bankObj.name,
+    slotKey,
+    label
+  }))
+);
+
+const findTuningPreset = (tuning) => {
+  const needle = String(tuning || '').trim().toLowerCase();
+  if (!needle) return null;
+  return TUNING_PRESET_LIST.find((p) => p.label.toLowerCase() === needle) || null;
+};
 
 const DEMO_DATA = {
   songs: [
@@ -369,6 +410,40 @@ function MetronomeWidget({ bpm, onChangeBpm }) {
   );
 }
 
+function TuningSelect({ value, onSelectTuning, className = '', ariaLabel = 'Tuning' }) {
+  const current = normalizeTuning(value);
+  const matched = findTuningPreset(current);
+  const selectValue = matched ? matched.label : current;
+
+  return (
+    <select
+      aria-label={ariaLabel}
+      value={selectValue}
+      onChange={(e) => {
+        const nextVal = e.target.value;
+        const preset = findTuningPreset(nextVal);
+        onSelectTuning(nextVal, preset);
+      }}
+      className={className}
+    >
+      {!matched && (
+        <optgroup label="Custom">
+          <option value={current}>{current}</option>
+        </optgroup>
+      )}
+      {Object.entries(TUNING_BANKS).map(([bankKey, bankObj]) => (
+        <optgroup key={bankKey} label={bankObj.name}>
+          {Object.entries(bankObj.presets).map(([slotKey, label]) => (
+            <option key={`${bankKey}-${slotKey}`} value={label}>
+              {label} ({slotKey})
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </select>
+  );
+}
+
 function VideoLinksSection({ videos = [], onChange }) {
   const [label, setLabel] = useState('');
   const [url, setUrl] = useState('');
@@ -412,15 +487,16 @@ function VideoLinksSection({ videos = [], onChange }) {
       {videos.length > 0 && (
         <ul className="space-y-1.5 pt-1">
           {videos.map((v) => (
-            <li key={v.id} className="flex items-center justify-between gap-2 rounded-lg bg-card px-3 py-1.5 text-xs">
-              <div className="min-w-0">
-                <span className="font-semibold text-white">{v.label}</span>
+            <li key={v.id} className="flex items-center justify-between gap-3 rounded-lg bg-card px-3 py-1.5 text-xs">
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-2">
+                <span className="font-semibold text-white shrink-0">{v.label}</span>
                 {v.url && (
                   <a
                     href={v.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="ml-2 text-sky-300 underline truncate"
+                    className="block min-w-0 flex-1 truncate text-sky-300 underline"
+                    title={v.url}
                   >
                     {v.url}
                   </a>
@@ -585,11 +661,22 @@ function App() {
   const [bankFilter, setBankFilter] = useState('All');
 
   const [practiceIdx, setPracticeIdx] = useState(0);
+  const [practiceAutoScroll, setPracticeAutoScroll] = useState(false);
+  const practiceScrollRef = useRef(null);
   const [stageSetlistId, setStageSetlistId] = useState(() => setlists[0]?.id || '');
   const [stageIdx, setStageIdx] = useState(0);
   const [stageFontSize, setStageFontSize] = useState(20);
   const [autoScroll, setAutoScroll] = useState(false);
   const stageScrollRef = useRef(null);
+
+  useEffect(() => {
+    if (!practiceAutoScroll) return;
+    const id = setInterval(() => {
+      const el = practiceScrollRef.current;
+      if (el) el.scrollTop += 1;
+    }, 60);
+    return () => clearInterval(id);
+  }, [practiceAutoScroll]);
 
   useEffect(() => {
     if (!autoScroll) return;
@@ -792,17 +879,16 @@ function App() {
               </p>
             </div>
             <div
-              className="flex max-w-[min(46vw,360px)] items-center gap-2 rounded-xl border border-slate-800 bg-surface/90 px-3 py-1.5 text-[11px] text-slate-300"
-              title={`${dataSourceMeta.pathLabel} / ${dataSourceMeta.fileName}`}
+              className="flex max-w-[min(65vw,440px)] items-center gap-2 rounded-xl border border-slate-800 bg-surface/90 px-3 py-1.5 text-[11px] text-slate-300"
+              title={`${dataSourceMeta.pathLabel ? `${dataSourceMeta.pathLabel} / ` : ''}${dataSourceMeta.fileName}`}
             >
               <span
                 className={`h-2 w-2 rounded-full shrink-0 ${
                   dataSourceMeta.sourceType === 'localStorage' ? 'bg-sky-400' : 'bg-emerald-400'
                 }`}
               />
-              <span className="font-mono truncate">
-                {dataSourceMeta.pathLabel ? `${dataSourceMeta.pathLabel} / ` : ''}
-                <strong className="text-white">{dataSourceMeta.fileName}</strong>
+              <span className="font-mono font-semibold text-white truncate">
+                {dataSourceMeta.fileName}
               </span>
             </div>
           </div>
@@ -934,7 +1020,26 @@ function App() {
                         <h3 className="font-semibold text-white truncate">{song.title}</h3>
                         <p className="text-xs text-slate-400 truncate">{song.artist || 'Unknown artist'}</p>
                         <div className="mt-1.5 flex flex-wrap gap-1.5 text-[11px] text-slate-300">
-                          <span className="rounded bg-card px-2 py-0.5">{song.tuning}</span>
+                          <TuningSelect
+                            value={song.tuning}
+                            ariaLabel={`Tuning for ${song.title}`}
+                            onSelectTuning={(nextTuning, preset) => {
+                              setSongs((prev) =>
+                                prev.map((s) =>
+                                  s.id === song.id
+                                    ? {
+                                        ...s,
+                                        tuning: nextTuning,
+                                        ...(preset
+                                          ? { tronicalBank: preset.bank, tronicalSlot: preset.slotKey }
+                                          : {})
+                                      }
+                                    : s
+                                )
+                              );
+                            }}
+                            className="max-w-full rounded border border-slate-700/70 bg-card px-1.5 py-0.5 text-[11px] text-slate-200 focus:border-sky-500/70 focus:outline-none"
+                          />
                           {tronicalLabel && (
                             <span
                               className={`rounded border px-2 py-0.5 font-medium ${
@@ -1011,17 +1116,31 @@ function App() {
                   Next
                 </button>
               </div>
-              <MetronomeWidget
-                bpm={practiceSong?.bpm || 120}
-                onChangeBpm={(bpm) => {
-                  if (!practiceSong) return;
-                  setSongs((prev) => prev.map((s) => (s.id === practiceSong.id ? { ...s, bpm } : s)));
-                }}
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPracticeAutoScroll((v) => !v)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                    practiceAutoScroll ? 'bg-amber-500 text-slate-950' : 'border border-slate-700 bg-card text-slate-200'
+                  }`}
+                >
+                  {practiceAutoScroll ? 'Scrolling' : 'Auto-Scroll'}
+                </button>
+                <MetronomeWidget
+                  bpm={practiceSong?.bpm || 120}
+                  onChangeBpm={(bpm) => {
+                    if (!practiceSong) return;
+                    setSongs((prev) => prev.map((s) => (s.id === practiceSong.id ? { ...s, bpm } : s)));
+                  }}
+                />
+              </div>
             </div>
 
             {practiceSong ? (
-              <div className="rounded-2xl border border-slate-800 bg-panel p-5 space-y-4">
+              <div
+                ref={practiceScrollRef}
+                className="h-[62vh] overflow-y-auto rounded-2xl border border-slate-800 bg-panel p-5 space-y-4"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-xl font-bold text-white">{practiceSong.title}</h2>
@@ -1537,11 +1656,16 @@ function SongEditorModal({ song, ampPresets, onClose, onSave, onZoomImage, showT
         >
           {ampPresets.map((a) => <option key={a} value={a}>{a}</option>)}
         </select>
-        <input
-          type="text"
+        <TuningSelect
           value={form.tuning}
-          onChange={(e) => setForm({ ...form, tuning: e.target.value })}
-          placeholder="Tuning (e.g. Standard, DADGAD)"
+          ariaLabel="Song tuning"
+          onSelectTuning={(nextTuning, preset) => {
+            setForm((prev) => ({
+              ...prev,
+              tuning: nextTuning,
+              ...(preset ? { tronicalBank: preset.bank, tronicalSlot: preset.slotKey } : {})
+            }));
+          }}
           className="rounded-xl border border-slate-700 bg-surface px-3 py-2 text-sm text-white"
         />
         <div className="flex gap-2">

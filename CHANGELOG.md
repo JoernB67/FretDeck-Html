@@ -4,6 +4,18 @@ All notable changes to FretDeck are documented in this file.
 
 ## Unreleased
 
+## 2026-12-28 — Tuning Presets, Practice Auto-Scroll & UI Fixes
+
+### Added
+- **Auto-Scroll in Practice Mode**: added an `Auto-Scroll` / `Scrolling` toggle in Practice Mode inside a `62vh` scrollable pane (matching Stage Mode) so Lyrics and Comments scroll together at the same speed.
+- **Tronical `TUNING_BANKS` dropdown (`TuningSelect`)**: replaced the static tuning pill on Library song cards and the free-text tuning input in `SongEditorModal` with a grouped dropdown of Red and Green preset bank tunings (`standard`, `DADGAD`, `whole step`, `drop D`, `E flat`, `double drop D`, `open E`, `open A`, `open D`, `open G`, `dobro`, `all 4ths`). Picking a preset also syncs `tronicalBank` and `tronicalSlot` (`E`/`A`/`D`/`G`/`B`/`e`), while preserving any existing custom tuning value.
+
+### Changed
+- **Top-bar data source indicator**: removed the path/label prefix so only the filename is shown with wider max width (full path label remains in the hover tooltip).
+
+### Fixed
+- **Video link URL overflow in `SongEditorModal`**: fixed long URLs overlapping the `Remove` button by making the link row flex with proper truncation (`min-w-0 flex-1 truncate`).
+
 ## 2026-12-28 — Synced Comments Pane
 
 ### Added
