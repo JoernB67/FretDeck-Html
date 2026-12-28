@@ -1,10 +1,20 @@
+:root {
+  --color-surface: 11 15 23;
+}
+
 html,
 body,
 #root {
   min-height: 100%;
-  background: #0b0f17;
-  color: #e2e8f0;
+  background: rgb(var(--color-surface));
+  color: #f1f5f9;
   -webkit-text-size-adjust: 100%;
+}
+
+body {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+  padding-bottom: env(safe-area-inset-bottom);
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -12,32 +22,5 @@ body,
 }
 
 .no-scrollbar {
-  -ms-overflow-style: none;
   scrollbar-width: none;
-}
-
-.fd-source-pill {
-  max-width: min(46vw, 360px);
-}
-
-.fd-stage-pane {
-  height: 62vh;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
-.fd-modal-backdrop {
-  backdrop-filter: blur(4px);
-}
-
-.fd-bank-red {
-  border-color: rgba(244, 63, 94, 0.45);
-  background: rgba(244, 63, 94, 0.14);
-  color: #fda4af;
-}
-
-.fd-bank-green {
-  border-color: rgba(16, 185, 129, 0.45);
-  background: rgba(16, 185, 129, 0.14);
-  color: #6ee7b7;
 }

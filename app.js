@@ -269,7 +269,7 @@ function Modal({ title, onClose, children, maxWidth = 'max-w-2xl' }) {
 
   return (
     <div
-      className="fd-modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -693,7 +693,7 @@ function App() {
 
   return (
     <div className="min-h-screen bg-surface text-slate-100 flex flex-col">
-      <header className="sticky top-0 z-30 border-b border-slate-800 bg-panel/95 backdrop-blur px-4 py-3">
+      <header className="sticky top-0 z-30 border-b border-slate-800 bg-panel/95 backdrop-blur px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <GuitarSVG type="Stratocaster" className="w-9 h-9" />
@@ -704,7 +704,7 @@ function App() {
               </p>
             </div>
             <div
-              className="fd-source-pill flex items-center gap-2 rounded-xl border border-slate-800 bg-surface/90 px-3 py-1.5 text-[11px] text-slate-300"
+              className="flex max-w-[min(46vw,360px)] items-center gap-2 rounded-xl border border-slate-800 bg-surface/90 px-3 py-1.5 text-[11px] text-slate-300"
               title={`${dataSourceMeta.pathLabel} / ${dataSourceMeta.fileName}`}
             >
               <span
@@ -849,7 +849,9 @@ function App() {
                           {tronicalLabel && (
                             <span
                               className={`rounded border px-2 py-0.5 font-medium ${
-                                bank === 'Red' ? 'fd-bank-red' : 'fd-bank-green'
+                                bank === 'Red'
+                                  ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+                                  : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                               }`}
                             >
                               {tronicalLabel}
@@ -1131,7 +1133,7 @@ function App() {
 
             <div
               ref={stageScrollRef}
-              className="fd-stage-pane rounded-2xl border border-slate-800 bg-black p-6"
+              className="h-[62vh] overflow-y-auto rounded-2xl border border-slate-800 bg-black p-6"
             >
               {currentStageItem?.type === 'break' ? (
                 <div className="flex h-full items-center justify-center text-2xl font-semibold text-amber-300">
@@ -1145,8 +1147,8 @@ function App() {
                       <span
                         className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${
                           normalizeTronicalBank(currentStageSong.tronicalBank) === 'Red'
-                            ? 'fd-bank-red'
-                            : 'fd-bank-green'
+                            ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+                            : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                         }`}
                       >
                         {formatTronicalBadge(currentStageSong)}
