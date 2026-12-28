@@ -4,6 +4,18 @@ All notable changes to FretDeck are documented in this file.
 
 ## Unreleased
 
+## 2026-12-28 — Guitars Catalog, Icons & Capo Position
+
+### Added
+- **Guitar catalog in Rig Ref**: add/remove guitars with selectable body shape and finish color (persisted in `fretdeck_guitars` and included in JSON backups; existing backups without `guitars` remain compatible).
+- **Custom guitar SVG icons**: distinct silhouettes and requested finishes — `Stratocaster` (blue), `Les Paul` (black), `Gretsch` (green with f-holes), `Telecaster` (sunburst radial gradient), and `Acoustic` (yellow).
+- **Guitar icon in Practice & Stage Mode**: displays each song's matching guitar icon next to the title at the top of Practice Mode and Stage Mode (along with a capo indicator when `capo > 0`).
+- **Capo Position field in `SongEditorModal`**: replaced the redundant `Custom Bank / Slot Tag` field with a labeled `Capo Position` (`0`–`12`) input.
+
+### Changed
+- Renamed `Hollowbody` to `Gretsch` across default guitars and normalized legacy `'Hollowbody'` entries automatically on load, import, and save.
+- Added `Telecaster` (sunburst) to the default guitar list.
+
 ## 2026-12-28 — Tuning Presets, Practice Auto-Scroll & UI Fixes
 
 ### Added
