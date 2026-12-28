@@ -54,6 +54,7 @@ const DEMO_DATA = {
       guitar: 'Stratocaster',
       ampPreset: 'Vox AC30 Chime',
       lyrics: "Punctured bicycle on a hillside desolate\nWill nature make a man of me yet?\n...\nI would go out tonight, but I haven't got a stitch to wear.",
+      comments: "Intro riff x2 (Capo 2)\nWait for snare pickup\n...\nKick in subtle chorus",
       syncNotes: 'Capo 2. Clean bridge+middle, subtle chorus, lock into the arpeggio turnaround.',
       tabs: 'e|--0---0---0---|\nB|--2---3---2---|',
       tabImages: [],
@@ -78,6 +79,7 @@ const DEMO_DATA = {
       guitar: 'Hollowbody',
       ampPreset: 'Crunch Edge',
       lyrics: 'He seemed impressed by the way you came in\nTell us how you afforded that rock and roll lifestyle.',
+      comments: 'Tight octave riff\nKick in overdrive on chorus',
       syncNotes: 'Tight octave riff; kick in overdrive for the chorus.',
       tabs: '',
       tabImages: [],
@@ -105,6 +107,10 @@ const DEMO_DATA = {
 };
 
 const normalizeTuning = (t) => (t && String(t).trim()) || 'Standard';
+
+const normalizeComments = (c) => (typeof c === 'string' ? c : c === null || c === undefined ? '' : String(c));
+
+const getLineCount = (text) => String(text || '').split('\n').length;
 
 const normalizeTronicalBank = (bank) => {
   const clean = String(bank || '').trim().toLowerCase();
@@ -435,6 +441,85 @@ function VideoLinksSection({ videos = [], onChange }) {
   );
 }
 
+function LyricsCommentsSplit({
+  lyrics = '',
+  comments = '',
+  onChangeComments,
+  fontSize = 16,
+  lineHeight = 1.5,
+  surfaceClass = 'border-slate-800 bg-surface text-slate-100',
+  minLines = 6,
+  commentsPlaceholder = 'Line-synced cues, chord reminders, transitions...'
+}) {
+  const commentsRef = useRef(null);
+  const lyricsRef = useRef(null);
+  const lineCount = Math.max(minLines, getLineCount(lyrics), getLineCount(comments));
+  const syncHeights = useCallback(() => {
+    const lEl = lyricsRef.current;
+    const cEl = commentsRef.current;
+    if (!cEl || !lEl) return;
+    // Reset both heights to 'auto' so shrinking text also shrinks both boxes cleanly
+    const minPx = Math.ceil(lineCount * fontSize * lineHeight + 34);
+    lEl.style.height = 'auto';
+    cEl.style.height = 'auto';
+    lEl.style.minHeight = `${minPx}px`;
+    cEl.style.minHeight = `${minPx}px`;
+    const nextHeight = Math.max(minPx, lEl.scrollHeight, cEl.scrollHeight);
+    lEl.style.height = `${nextHeight}px`;
+    cEl.style.height = `${nextHeight}px`;
+  }, [lineCount, fontSize, lineHeight]);
+
+  useEffect(() => {
+    syncHeights();
+  }, [lyrics, comments, syncHeights]);
+
+  // Re-measure on viewport resize (e.g. iPad rotation) so soft-wrapped lines stay aligned
+  useEffect(() => {
+    window.addEventListener('resize', syncHeights);
+    return () => window.removeEventListener('resize', syncHeights);
+  }, [syncHeights]);
+
+  const sharedBoxStyle = {
+    fontSize: `${fontSize}px`,
+    lineHeight,
+    minHeight: `${Math.ceil(lineCount * fontSize * lineHeight + 34)}px`
+  };
+
+  return (
+    <div className="grid gap-4 md:grid-cols-2 items-stretch">
+      <div className="flex flex-col gap-1.5 min-w-0">
+        <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+          <span>Lyrics</span>
+          <span className="font-mono normal-case text-slate-500">{getLineCount(lyrics)} lines</span>
+        </div>
+        <pre
+          ref={lyricsRef}
+          style={sharedBoxStyle}
+          className={`w-full whitespace-pre-wrap break-words rounded-xl border p-4 font-sans ${surfaceClass}`}
+        >
+          {lyrics || 'No lyrics added yet.'}
+        </pre>
+      </div>
+      <div className="flex flex-col gap-1.5 min-w-0">
+        <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+          <span>Comments</span>
+          <span className="font-mono normal-case text-slate-500">{getLineCount(comments)} lines</span>
+        </div>
+        <textarea
+          ref={commentsRef}
+          aria-label="Song comments"
+          rows={lineCount}
+          value={comments}
+          onChange={(e) => onChangeComments(e.target.value)}
+          placeholder={commentsPlaceholder}
+          style={sharedBoxStyle}
+          className={`w-full resize-none overflow-hidden rounded-xl border p-4 font-sans placeholder:text-slate-600 focus:border-sky-500/70 focus:outline-none ${surfaceClass}`}
+        />
+      </div>
+    </div>
+  );
+}
+
 function App() {
   const [activeTab, setActiveTab] = useState('library');
   const [toast, setToast] = useState(null);
@@ -461,6 +546,7 @@ function App() {
       tuning: normalizeTuning(s.tuning),
       tronicalBank: normalizeTronicalBank(s.tronicalBank),
       tronicalSlot: normalizeTronicalSlot(s.tronicalSlot),
+      comments: normalizeComments(s.comments),
       videos: normalizeVideos(s.videos)
     }));
   });
@@ -575,6 +661,7 @@ function App() {
           guitar: GUITAR_TYPES.includes(s.guitar) ? s.guitar : 'Stratocaster',
           ampPreset: s.ampPreset || 'Vox AC30 Chime',
           lyrics: s.lyrics || '',
+          comments: normalizeComments(s.comments),
           syncNotes: s.syncNotes || '',
           tabs: s.tabs || '',
           tabImages: Array.isArray(s.tabImages) ? s.tabImages : [],
@@ -642,6 +729,7 @@ function App() {
       tuning: normalizeTuning(songData.tuning),
       tronicalBank: normalizeTronicalBank(songData.tronicalBank),
       tronicalSlot: normalizeTronicalSlot(songData.tronicalSlot),
+      comments: normalizeComments(songData.comments),
       videos: normalizeVideos(songData.videos)
     };
     setSongs((prev) => {
@@ -736,6 +824,7 @@ function App() {
                   guitar: 'Stratocaster',
                   ampPreset: ampPresets[0] || 'Vox AC30 Chime',
                   lyrics: '',
+                  comments: '',
                   syncNotes: '',
                   tabs: '',
                   tabImages: [],
@@ -969,9 +1058,18 @@ function App() {
                     ))}
                   </div>
                 )}
-                <pre className="whitespace-pre-wrap rounded-xl bg-surface p-4 text-sm text-slate-200 font-sans">
-                  {practiceSong.lyrics || 'No lyrics added yet.'}
-                </pre>
+                <LyricsCommentsSplit
+                  lyrics={practiceSong.lyrics || ''}
+                  comments={practiceSong.comments || ''}
+                  onChangeComments={(val) => {
+                    const targetId = practiceSong.id;
+                    setSongs((prev) => prev.map((s) => (s.id === targetId ? { ...s, comments: val } : s)));
+                  }}
+                  fontSize={16}
+                  lineHeight={1.5}
+                  surfaceClass="border-slate-800 bg-surface text-slate-200"
+                  minLines={6}
+                />
               </div>
             ) : (
               <p className="text-sm text-slate-400">No songs in library.</p>
@@ -1175,12 +1273,18 @@ function App() {
                       ))}
                     </div>
                   )}
-                  <pre
-                    style={{ fontSize: `${stageFontSize}px`, lineHeight: 1.5 }}
-                    className="whitespace-pre-wrap font-sans text-slate-100"
-                  >
-                    {currentStageSong.lyrics || 'No lyrics.'}
-                  </pre>
+                  <LyricsCommentsSplit
+                    lyrics={currentStageSong.lyrics || ''}
+                    comments={currentStageSong.comments || ''}
+                    onChangeComments={(val) => {
+                      const targetId = currentStageSong.id;
+                      setSongs((prev) => prev.map((s) => (s.id === targetId ? { ...s, comments: val } : s)));
+                    }}
+                    fontSize={stageFontSize}
+                    lineHeight={1.5}
+                    surfaceClass="border-slate-800 bg-slate-950/70 text-slate-100"
+                    minLines={6}
+                  />
                   {currentStageSong.tabs && (
                     <pre className="whitespace-pre-wrap rounded-xl bg-slate-900 p-4 text-sm text-sky-300">
                       {currentStageSong.tabs}
@@ -1352,6 +1456,7 @@ function SongEditorModal({ song, ampPresets, onClose, onSave, onZoomImage, showT
     ...song,
     tronicalBank: normalizeTronicalBank(song.tronicalBank),
     tronicalSlot: normalizeTronicalSlot(song.tronicalSlot),
+    comments: normalizeComments(song.comments),
     videos: normalizeVideos(song.videos)
   });
   const [fetchingLyrics, setFetchingLyrics] = useState(false);
@@ -1536,12 +1641,33 @@ function SongEditorModal({ song, ampPresets, onClose, onSave, onZoomImage, showT
           </div>
         </div>
         {lyricsStatus && <p className="text-xs text-emerald-300">{lyricsStatus}</p>}
-        <textarea
-          rows={7}
-          value={form.lyrics}
-          onChange={(e) => setForm({ ...form, lyrics: e.target.value })}
-          className="w-full rounded-xl border border-slate-700 bg-surface p-3 text-sm text-white"
-        />
+        <div className="grid gap-3 md:grid-cols-2 items-stretch">
+          <div className="flex flex-col gap-1">
+            <span className="text-[11px] font-medium text-slate-400">
+              Lyrics ({getLineCount(form.lyrics)} lines)
+            </span>
+            <textarea
+              rows={Math.max(7, getLineCount(form.lyrics), getLineCount(form.comments))}
+              value={form.lyrics}
+              onChange={(e) => setForm((prev) => ({ ...prev, lyrics: e.target.value }))}
+              placeholder="Paste lyrics or chords..."
+              className="w-full flex-1 rounded-xl border border-slate-700 bg-surface p-3 text-base sm:text-sm leading-relaxed text-white"
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <span className="text-[11px] font-medium text-slate-400">
+              Comments ({getLineCount(form.comments)} lines)
+            </span>
+            <textarea
+              aria-label="Song comments"
+              rows={Math.max(7, getLineCount(form.lyrics), getLineCount(form.comments))}
+              value={form.comments}
+              onChange={(e) => setForm((prev) => ({ ...prev, comments: e.target.value }))}
+              placeholder="Line-synced cues, chord reminders, transitions..."
+              className="w-full flex-1 rounded-xl border border-slate-700 bg-surface p-3 text-base sm:text-sm leading-relaxed text-white"
+            />
+          </div>
+        </div>
       </div>
 
       <div className="space-y-2">
