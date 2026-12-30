@@ -4,6 +4,19 @@ All notable changes to FretDeck are documented in this file.
 
 ## Unreleased
 
+## 2026-12-30 — Batch 1: Pedals, Compact Headers, Scroll Speed & Save Picker
+
+### Added
+- **Expanded pedal library (14 pedals total)**: added Compressor, Clean Boost, Graphic EQ, Tremolo, Vintage Phaser, Jet Flanger, Octaver, and Noise Gate alongside the existing 6 pedals.
+- **Inline Library pedal adder (`LibraryPedalAdder`)**: each Library song card now includes a compact dropdown + `Add` button to add up to 4 pedals directly without opening Edit.
+- **Adjustable Auto-Scroll speed (`ScrollSpeedControl`)**: added `−` / `+` speed controls (`1x`–`10x`) with smooth float-accumulated scrolling in both **Practice Mode** and **Stage Mode**.
+- **Desktop Chrome/Edge folder picker on export**: uses `window.showSaveFilePicker` when supported so users can browse directly to a specific folder (including Google Drive desktop folders), falling back gracefully on iPadOS Safari.
+
+### Changed
+- **Compact single-line header in Practice Mode & Stage Mode**: moved the guitar icon and song title into the single control bar alongside Prev/Next, font size, Auto-Scroll/speed, and Metronome/Edit, increasing scrollable song space to `70vh`.
+- **Stacked Import/Export buttons** in the top header bar.
+- **Export modal wording**: renamed `"Download JSON"` button to `"Save to..."` and updated helper text.
+
 ## 2026-12-28 — Realistic Icons, Song Headers & Pedal Popup Editor
 
 ### Added

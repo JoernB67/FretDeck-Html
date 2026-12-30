@@ -24,7 +24,15 @@ const DEFAULT_PEDAL_DEFAULTS = {
   fuzz: { fuzz: 70, volume: 65, active: false },
   chorus: { rate: 45, depth: 55, mix: 50, active: false },
   delay: { time: 400, feedback: 35, mix: 40, active: false },
-  reverb: { decay: 55, tone: 50, mix: 35, active: false }
+  reverb: { decay: 55, tone: 50, mix: 35, active: false },
+  comp: { sustain: 55, attack: 45, level: 65, active: false },
+  boost: { gain: 60, tone: 55, active: false },
+  eq: { low: 50, mid: 55, high: 52, active: false },
+  trem: { rate: 50, depth: 55, wave: 40, active: false },
+  phaser: { rate: 40, depth: 60, mix: 50, active: false },
+  flanger: { rate: 35, depth: 55, regen: 45, active: false },
+  octave: { sub: 50, direct: 70, up: 35, active: false },
+  gate: { thresh: 45, decay: 50, active: false }
 };
 
 const PEDAL_META = [
@@ -33,7 +41,15 @@ const PEDAL_META = [
   { id: 'fuzz', name: 'Classic Fuzz', color: '#9333ea', knobs: ['fuzz', 'volume'] },
   { id: 'chorus', name: 'Analog Chorus', color: '#2563eb', knobs: ['rate', 'depth', 'mix'] },
   { id: 'delay', name: 'Tape Delay', color: '#0d9488', knobs: ['time', 'feedback', 'mix'] },
-  { id: 'reverb', name: 'Spring Reverb', color: '#d97706', knobs: ['decay', 'tone', 'mix'] }
+  { id: 'reverb', name: 'Spring Reverb', color: '#d97706', knobs: ['decay', 'tone', 'mix'] },
+  { id: 'comp', name: 'Compressor', color: '#64748b', knobs: ['sustain', 'attack', 'level'] },
+  { id: 'boost', name: 'Clean Boost', color: '#eab308', knobs: ['gain', 'tone'] },
+  { id: 'eq', name: 'Graphic EQ', color: '#334155', knobs: ['low', 'mid', 'high'] },
+  { id: 'trem', name: 'Tremolo', color: '#dc2626', knobs: ['rate', 'depth', 'wave'] },
+  { id: 'phaser', name: 'Vintage Phaser', color: '#f97316', knobs: ['rate', 'depth', 'mix'] },
+  { id: 'flanger', name: 'Jet Flanger', color: '#4f46e5', knobs: ['rate', 'depth', 'regen'] },
+  { id: 'octave', name: 'Octaver', color: '#0284c7', knobs: ['sub', 'direct', 'up'] },
+  { id: 'gate', name: 'Noise Gate', color: '#475569', knobs: ['thresh', 'decay'] }
 ];
 
 const GUITAR_SHAPES = ['Stratocaster', 'Les Paul', 'Gretsch', 'Telecaster', 'Acoustic'];
@@ -1088,6 +1104,79 @@ function PedalSettingsModal({ song, pedalId, pedalDefaults, onClose, onSave, onR
   );
 }
 
+function ScrollSpeedControl({ speed, onChange }) {
+  return (
+    <div className="flex items-center gap-0.5 rounded-lg border border-slate-700 bg-card px-1 py-0.5 text-xs shrink-0">
+      <button
+        type="button"
+        aria-label="Decrease scroll speed"
+        disabled={speed <= 1}
+        onClick={() => onChange(Math.max(1, speed - 1))}
+        className="rounded px-1.5 py-0.5 font-bold text-slate-200 hover:bg-slate-700 disabled:opacity-35"
+      >
+        −
+      </button>
+      <span
+        className="min-w-[1.6rem] text-center font-mono text-[11px] text-slate-300"
+        title="Scroll speed (1–10)"
+      >
+        {speed}x
+      </span>
+      <button
+        type="button"
+        aria-label="Increase scroll speed"
+        disabled={speed >= 10}
+        onClick={() => onChange(Math.min(10, speed + 1))}
+        className="rounded px-1.5 py-0.5 font-bold text-slate-200 hover:bg-slate-700 disabled:opacity-35"
+      >
+        +
+      </button>
+    </div>
+  );
+}
+
+function LibraryPedalAdder({ song, pedalDefaults, onAdd }) {
+  const selected = normalizeSelectedPedals(song, pedalDefaults);
+  const available = PEDAL_META.filter((m) => !selected.includes(m.id));
+  const [pick, setPick] = useState(available[0]?.id || '');
+
+  useEffect(() => {
+    if (!available.some((m) => m.id === pick)) {
+      setPick(available[0]?.id || '');
+    }
+  }, [selected.join(','), pick]);
+
+  if (selected.length >= MAX_SONG_PEDALS || !available.length) {
+    return (
+      <span className="rounded border border-slate-700/60 bg-surface/60 px-2 py-0.5 font-mono text-[10px] text-slate-400">
+        {selected.length}/{MAX_SONG_PEDALS}
+      </span>
+    );
+  }
+
+  return (
+    <div className="flex items-center gap-1">
+      <select
+        aria-label={`Add pedal to ${song.title}`}
+        value={pick}
+        onChange={(e) => setPick(e.target.value)}
+        className="max-w-[125px] rounded border border-slate-700 bg-card px-1.5 py-0.5 text-[11px] text-slate-200 focus:border-sky-500/70 focus:outline-none"
+      >
+        {available.map((m) => (
+          <option key={m.id} value={m.id}>{m.name}</option>
+        ))}
+      </select>
+      <button
+        type="button"
+        onClick={() => { if (pick) onAdd(pick); }}
+        className="rounded border border-sky-500/40 bg-sky-600/20 px-2 py-0.5 text-[11px] font-semibold text-sky-200 hover:bg-sky-600/35 shrink-0"
+      >
+        Add
+      </button>
+    </div>
+  );
+}
+
 function App() {
   const [activeTab, setActiveTab] = useState('library');
   const [toast, setToast] = useState(null);
@@ -1163,29 +1252,48 @@ function App() {
   const [practiceIdx, setPracticeIdx] = useState(0);
   const [practiceAutoScroll, setPracticeAutoScroll] = useState(false);
   const practiceScrollRef = useRef(null);
+  const practiceScrollAccRef = useRef(0);
   const [stageSetlistId, setStageSetlistId] = useState(() => setlists[0]?.id || '');
   const [stageIdx, setStageIdx] = useState(0);
   const [stageFontSize, setStageFontSize] = useState(20);
   const [autoScroll, setAutoScroll] = useState(false);
+  const [scrollSpeed, setScrollSpeed] = useState(2);
   const stageScrollRef = useRef(null);
+  const stageScrollAccRef = useRef(0);
 
   useEffect(() => {
     if (!practiceAutoScroll) return;
+    practiceScrollAccRef.current = 0;
+    const pxPerTick = (6 + (scrollSpeed - 1) * 7.5) * 0.04;
     const id = setInterval(() => {
       const el = practiceScrollRef.current;
-      if (el) el.scrollTop += 1;
-    }, 60);
+      if (!el) return;
+      practiceScrollAccRef.current += pxPerTick;
+      const step = Math.floor(practiceScrollAccRef.current);
+      if (step >= 1) {
+        el.scrollTop += step;
+        practiceScrollAccRef.current -= step;
+      }
+    }, 40);
     return () => clearInterval(id);
-  }, [practiceAutoScroll]);
+  }, [practiceAutoScroll, scrollSpeed]);
 
   useEffect(() => {
     if (!autoScroll) return;
+    stageScrollAccRef.current = 0;
+    const pxPerTick = (6 + (scrollSpeed - 1) * 7.5) * 0.04;
     const id = setInterval(() => {
       const el = stageScrollRef.current;
-      if (el) el.scrollTop += 1;
-    }, 60);
+      if (!el) return;
+      stageScrollAccRef.current += pxPerTick;
+      const step = Math.floor(stageScrollAccRef.current);
+      if (step >= 1) {
+        el.scrollTop += step;
+        stageScrollAccRef.current -= step;
+      }
+    }, 40);
     return () => clearInterval(id);
-  }, [autoScroll]);
+  }, [autoScroll, scrollSpeed]);
 
   const [editingSong, setEditingSong] = useState(null);
   const [editingPedal, setEditingPedal] = useState(null);
@@ -1293,7 +1401,7 @@ function App() {
   );
 
   const exportPayloadJson = useCallback(
-    (filename) => {
+    async (filename) => {
       const finalName = sanitizeJsonFilename(filename);
       const payload = {
         version: 2,
@@ -1305,7 +1413,28 @@ function App() {
         guitarImages,
         guitars
       };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const jsonText = JSON.stringify(payload, null, 2);
+
+      // Progressive enhancement: Chrome/Edge desktop supports picking a target folder & filename
+      if (typeof window.showSaveFilePicker === 'function') {
+        try {
+          const handle = await window.showSaveFilePicker({
+            suggestedName: finalName,
+            types: [{ description: 'JSON Backup', accept: { 'application/json': ['.json'] } }]
+          });
+          const writable = await handle.createWritable();
+          await writable.write(jsonText);
+          await writable.close();
+          const savedName = handle.name || finalName;
+          showToast(`Saved ${savedName} (${songs.length} songs, ${setlists.length} setlists)`);
+          return savedName;
+        } catch (err) {
+          if (err?.name === 'AbortError') return null;
+          // Fall through to standard browser save prompt on other errors
+        }
+      }
+
+      const blob = new Blob([jsonText], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -1314,7 +1443,8 @@ function App() {
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1200);
-      showToast(`Exported ${finalName} (${songs.length} songs, ${setlists.length} setlists)`);
+      showToast(`Saved ${finalName} (${songs.length} songs, ${setlists.length} setlists)`);
+      return finalName;
     },
     [songs, setlists, ampPresets, pedalDefaults, guitarImages, guitars, showToast]
   );
@@ -1435,20 +1565,22 @@ function App() {
             >
               + Add Song
             </button>
-            <button
-              type="button"
-              onClick={() => setShowImportModal(true)}
-              className="rounded-xl border border-slate-700 bg-card px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700"
-            >
-              Import JSON
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowExportModal(true)}
-              className="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25"
-            >
-              Export JSON
-            </button>
+            <div className="flex flex-col gap-1.5">
+              <button
+                type="button"
+                onClick={() => setShowImportModal(true)}
+                className="rounded-lg border border-slate-700 bg-card px-3 py-1 text-[11px] font-semibold text-slate-200 hover:bg-slate-700"
+              >
+                Import JSON
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowExportModal(true)}
+                className="rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/25"
+              >
+                Export JSON
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1574,27 +1706,49 @@ function App() {
                           <span className="rounded bg-card px-2 py-0.5">{song.bpm} BPM</span>
                           <span className="rounded bg-card px-2 py-0.5">{'★'.repeat(song.confidence || 0)}</span>
                         </div>
-                        {normalizeSelectedPedals(song, pedalDefaults).length > 0 && (
-                          <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                            {normalizeSelectedPedals(song, pedalDefaults).map((pid) => {
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                          {normalizeSelectedPedals(song, pedalDefaults).map((pid) => {
+                            const meta = PEDAL_META.find((m) => m.id === pid);
+                            if (!meta) return null;
+                            const cfg = mergeSongPedalSettings(song.pedalSettings, pedalDefaults)[pid];
+                            return (
+                              <button
+                                key={pid}
+                                type="button"
+                                title={`${meta.name} — click to edit settings`}
+                                aria-label={`Configure ${meta.name} for ${song.title}`}
+                                onClick={() => setEditingPedal({ songId: song.id, pedalId: pid })}
+                                className="rounded-lg border border-slate-700/70 bg-surface/80 p-1 transition hover:border-sky-500/60 hover:bg-slate-800"
+                              >
+                                <PedalSVG meta={meta} active={Boolean(cfg?.active)} settings={cfg} className="w-6 h-8" />
+                              </button>
+                            );
+                          })}
+                          <LibraryPedalAdder
+                            song={song}
+                            pedalDefaults={pedalDefaults}
+                            onAdd={(pid) => {
                               const meta = PEDAL_META.find((m) => m.id === pid);
-                              if (!meta) return null;
-                              const cfg = mergeSongPedalSettings(song.pedalSettings, pedalDefaults)[pid];
-                              return (
-                                <button
-                                  key={pid}
-                                  type="button"
-                                  title={`${meta.name} — click to edit settings`}
-                                  aria-label={`Configure ${meta.name} for ${song.title}`}
-                                  onClick={() => setEditingPedal({ songId: song.id, pedalId: pid })}
-                                  className="rounded-lg border border-slate-700/70 bg-surface/80 p-1 transition hover:border-sky-500/60 hover:bg-slate-800"
-                                >
-                                  <PedalSVG meta={meta} active={Boolean(cfg?.active)} settings={cfg} className="w-6 h-8" />
-                                </button>
+                              setSongs((prev) =>
+                                prev.map((s) => {
+                                  if (s.id !== song.id) return s;
+                                  const curr = normalizeSelectedPedals(s, pedalDefaults);
+                                  if (curr.includes(pid) || curr.length >= MAX_SONG_PEDALS) return s;
+                                  const merged = mergeSongPedalSettings(s.pedalSettings, pedalDefaults);
+                                  return {
+                                    ...s,
+                                    selectedPedals: [...curr, pid],
+                                    pedalSettings: {
+                                      ...merged,
+                                      [pid]: { ...merged[pid], active: true }
+                                    }
+                                  };
+                                })
                               );
-                            })}
-                          </div>
-                        )}
+                              showToast(`Added ${meta?.name || pid} to "${song.title}"`);
+                            }}
+                          />
+                        </div>
                       </div>
                     </div>
                     <div className="flex gap-2">
@@ -1634,39 +1788,49 @@ function App() {
         )}
 
         {activeTab === 'practice' && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-panel p-4">
-              <div className="flex items-center gap-2">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2 overflow-x-auto no-scrollbar rounded-2xl border border-slate-800 bg-panel px-3 py-2">
+              <div className="flex items-center gap-2 min-w-0 shrink-0">
+                {practiceSong && (
+                  <div className="rounded-lg border border-slate-700/80 bg-surface/70 p-0.5 shrink-0">
+                    <GuitarSVG type={practiceSong.guitar} guitars={guitars} className="w-8 h-8" />
+                  </div>
+                )}
+                <h2 className="text-sm sm:text-base font-bold text-white truncate max-w-[180px] sm:max-w-[260px]">
+                  {practiceSong ? practiceSong.title : 'Practice Mode'}
+                </h2>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   disabled={safePracticeIdx <= 0}
                   onClick={() => setPracticeIdx((i) => Math.max(0, i - 1))}
-                  className="rounded-lg border border-slate-700 bg-card px-3 py-1.5 text-xs disabled:opacity-40"
+                  className="rounded-lg border border-slate-700 bg-card px-2.5 py-1 text-xs disabled:opacity-40"
                 >
                   Prev
                 </button>
-                <span className="text-xs text-slate-300">
-                  {songs.length ? `${safePracticeIdx + 1} / ${songs.length}` : '0 / 0'}
+                <span className="font-mono text-[11px] text-slate-300 px-1">
+                  {songs.length ? `${safePracticeIdx + 1}/${songs.length}` : '0/0'}
                 </span>
                 <button
                   type="button"
                   disabled={safePracticeIdx >= songs.length - 1}
                   onClick={() => setPracticeIdx((i) => Math.min(songs.length - 1, i + 1))}
-                  className="rounded-lg border border-slate-700 bg-card px-3 py-1.5 text-xs disabled:opacity-40"
+                  className="rounded-lg border border-slate-700 bg-card px-2.5 py-1 text-xs disabled:opacity-40"
                 >
                   Next
                 </button>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setPracticeAutoScroll((v) => !v)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
                     practiceAutoScroll ? 'bg-amber-500 text-slate-950' : 'border border-slate-700 bg-card text-slate-200'
                   }`}
                 >
                   {practiceAutoScroll ? 'Scrolling' : 'Auto-Scroll'}
                 </button>
+                <ScrollSpeedControl speed={scrollSpeed} onChange={setScrollSpeed} />
                 <MetronomeWidget
                   bpm={practiceSong?.bpm || 120}
                   onChangeBpm={(bpm) => {
@@ -1674,37 +1838,33 @@ function App() {
                     setSongs((prev) => prev.map((s) => (s.id === practiceSong.id ? { ...s, bpm } : s)));
                   }}
                 />
+                {practiceSong && (
+                  <button
+                    type="button"
+                    onClick={() => setEditingSong(practiceSong)}
+                    className="rounded-lg border border-slate-700 bg-card px-2.5 py-1 text-xs hover:bg-slate-700"
+                  >
+                    Edit
+                  </button>
+                )}
               </div>
             </div>
 
             {practiceSong ? (
               <div
                 ref={practiceScrollRef}
-                className="h-[62vh] overflow-y-auto rounded-2xl border border-slate-800 bg-panel p-5 space-y-4"
+                className="h-[70vh] overflow-y-auto rounded-2xl border border-slate-800 bg-panel p-4 space-y-3"
               >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="flex items-start gap-3 min-w-0 flex-1">
-                    <div className="rounded-xl border border-slate-700/80 bg-surface/70 p-1.5 shrink-0">
-                      <GuitarSVG type={practiceSong.guitar} guitars={guitars} className="w-14 h-14" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <h2 className="text-xl font-bold text-white truncate">{practiceSong.title}</h2>
-                      <p className="text-xs text-slate-400">{practiceSong.artist || 'Unknown artist'}</p>
-                      <SongHeaderMeta
-                        song={practiceSong}
-                        guitars={guitars}
-                        pedalDefaults={pedalDefaults}
-                        onOpenPedal={(songObj, pid) => setEditingPedal({ songId: songObj.id, pedalId: pid })}
-                      />
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setEditingSong(practiceSong)}
-                    className="rounded-lg border border-slate-700 bg-card px-3 py-1.5 text-xs shrink-0 hover:bg-slate-700"
-                  >
-                    Edit Song
-                  </button>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <SongHeaderMeta
+                    song={practiceSong}
+                    guitars={guitars}
+                    pedalDefaults={pedalDefaults}
+                    onOpenPedal={(songObj, pid) => setEditingPedal({ songId: songObj.id, pedalId: pid })}
+                  />
+                  {practiceSong.artist && (
+                    <span className="text-xs text-slate-400">{practiceSong.artist}</span>
+                  )}
                 </div>
                 {practiceSong.syncNotes && (
                   <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">
@@ -1836,92 +1996,102 @@ function App() {
         )}
 
         {activeTab === 'stage' && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-panel p-3">
-              <select
-                value={activeStageSetlist?.id || ''}
-                onChange={(e) => {
-                  setStageSetlistId(e.target.value);
-                  setStageIdx(0);
-                }}
-                className="rounded-lg border border-slate-700 bg-card px-3 py-1.5 text-sm text-white"
-              >
-                {setlists.map((sl) => (
-                  <option key={sl.id} value={sl.id}>{sl.name}</option>
-                ))}
-              </select>
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2 overflow-x-auto no-scrollbar rounded-2xl border border-slate-800 bg-panel px-3 py-2">
+              <div className="flex items-center gap-2 min-w-0 shrink-0">
+                {currentStageSong && (
+                  <div className="rounded-lg border border-slate-700/80 bg-slate-950 p-0.5 shrink-0">
+                    <GuitarSVG type={currentStageSong.guitar} guitars={guitars} className="w-8 h-8" />
+                  </div>
+                )}
+                <h2 className="text-sm sm:text-base font-bold text-white truncate max-w-[160px] sm:max-w-[240px]">
+                  {currentStageItem?.type === 'break'
+                    ? `☕ ${currentStageItem.label || 'Set Break'}`
+                    : currentStageSong?.title || 'Stage Mode'}
+                </h2>
+                <select
+                  aria-label="Active setlist"
+                  value={activeStageSetlist?.id || ''}
+                  onChange={(e) => {
+                    setStageSetlistId(e.target.value);
+                    setStageIdx(0);
+                  }}
+                  className="max-w-[140px] rounded-lg border border-slate-700 bg-card px-2 py-1 text-xs text-white"
+                >
+                  {setlists.map((sl) => (
+                    <option key={sl.id} value={sl.id}>{sl.name}</option>
+                  ))}
+                </select>
+              </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   disabled={safeStageIdx <= 0}
                   onClick={() => setStageIdx((i) => Math.max(0, i - 1))}
-                  className="rounded-lg border border-slate-700 bg-card px-3 py-1.5 text-xs disabled:opacity-40"
+                  className="rounded-lg border border-slate-700 bg-card px-2.5 py-1 text-xs disabled:opacity-40"
                 >
                   Prev
                 </button>
-                <span className="text-xs text-slate-300">
-                  {stageItems.length ? `${safeStageIdx + 1} / ${stageItems.length}` : '0 / 0'}
+                <span className="font-mono text-[11px] text-slate-300 px-1">
+                  {stageItems.length ? `${safeStageIdx + 1}/${stageItems.length}` : '0/0'}
                 </span>
                 <button
                   type="button"
                   disabled={safeStageIdx >= stageItems.length - 1}
                   onClick={() => setStageIdx((i) => Math.min(stageItems.length - 1, i + 1))}
-                  className="rounded-lg border border-slate-700 bg-card px-3 py-1.5 text-xs disabled:opacity-40"
+                  className="rounded-lg border border-slate-700 bg-card px-2.5 py-1 text-xs disabled:opacity-40"
                 >
                   Next
                 </button>
                 <button
                   type="button"
                   onClick={() => setStageFontSize((s) => Math.max(14, s - 2))}
-                  className="rounded-lg border border-slate-700 bg-card px-2.5 py-1.5 text-xs"
+                  className="rounded-lg border border-slate-700 bg-card px-2 py-1 text-xs"
                 >
                   A-
                 </button>
                 <button
                   type="button"
                   onClick={() => setStageFontSize((s) => Math.min(40, s + 2))}
-                  className="rounded-lg border border-slate-700 bg-card px-2.5 py-1.5 text-xs"
+                  className="rounded-lg border border-slate-700 bg-card px-2 py-1 text-xs"
                 >
                   A+
                 </button>
                 <button
                   type="button"
                   onClick={() => setAutoScroll((v) => !v)}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
                     autoScroll ? 'bg-amber-500 text-slate-950' : 'border border-slate-700 bg-card text-slate-200'
                   }`}
                 >
                   {autoScroll ? 'Scrolling' : 'Auto-Scroll'}
                 </button>
+                <ScrollSpeedControl speed={scrollSpeed} onChange={setScrollSpeed} />
               </div>
             </div>
 
             <div
               ref={stageScrollRef}
-              className="h-[62vh] overflow-y-auto rounded-2xl border border-slate-800 bg-black p-6"
+              className="h-[70vh] overflow-y-auto rounded-2xl border border-slate-800 bg-black p-4"
             >
               {currentStageItem?.type === 'break' ? (
                 <div className="flex h-full items-center justify-center text-2xl font-semibold text-amber-300">
                   ☕ {currentStageItem.label || 'Set Break'}
                 </div>
               ) : currentStageSong ? (
-                <div className="space-y-4">
-                  <div className="flex items-start gap-3">
-                    <div className="rounded-xl border border-slate-700/80 bg-slate-950 p-1.5 shrink-0">
-                      <GuitarSVG type={currentStageSong.guitar} guitars={guitars} className="w-14 h-14" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <h2 className="text-3xl font-bold text-white truncate">{currentStageSong.title}</h2>
-                      <p className="text-xs text-slate-400">{currentStageSong.artist || 'Unknown artist'}</p>
-                      <SongHeaderMeta
-                        song={currentStageSong}
-                        guitars={guitars}
-                        pedalDefaults={pedalDefaults}
-                        showBpm={true}
-                        onOpenPedal={(songObj, pid) => setEditingPedal({ songId: songObj.id, pedalId: pid })}
-                      />
-                    </div>
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <SongHeaderMeta
+                      song={currentStageSong}
+                      guitars={guitars}
+                      pedalDefaults={pedalDefaults}
+                      showBpm={true}
+                      onOpenPedal={(songObj, pid) => setEditingPedal({ songId: songObj.id, pedalId: pid })}
+                    />
+                    {currentStageSong.artist && (
+                      <span className="text-xs text-slate-400">{currentStageSong.artist}</span>
+                    )}
                   </div>
                   {currentStageSong.syncNotes && (
                     <p className="rounded-xl border border-amber-500/40 bg-amber-950/40 p-3 text-amber-200">
@@ -2212,13 +2382,14 @@ function App() {
           }
           lastImportMeta={dataSourceMeta?.sourceType !== 'localStorage' ? dataSourceMeta : null}
           onClose={() => setShowExportModal(false)}
-          onExport={(name) => {
-            exportPayloadJson(name);
+          onExport={async (name) => {
+            const savedName = await exportPayloadJson(name);
+            if (!savedName) return;
             setDataSourceMeta((prev) => ({
               ...prev,
               sourceType: 'export',
-              fileName: sanitizeJsonFilename(name),
-              pathLabel: prev.pathLabel === 'Browser localStorage' ? 'Downloads / Files' : prev.pathLabel
+              fileName: savedName,
+              pathLabel: prev.pathLabel === 'Browser localStorage' ? 'Saved JSON' : prev.pathLabel
             }));
             setShowExportModal(false);
           }}
@@ -2611,10 +2782,13 @@ function SongEditorModal({ song, ampPresets, guitars, pedalDefaults, onClose, on
 
 function ExportFileNameModal({ defaultName, lastImportMeta, onClose, onExport }) {
   const [name, setName] = useState(defaultName);
+  const supportsPicker = typeof window.showSaveFilePicker === 'function';
   return (
     <Modal title="Export JSON Backup" onClose={onClose} maxWidth="max-w-lg">
       <p className="text-xs text-slate-400">
-        Browsers and iPadOS Safari cannot overwrite a picked file in place or restore its original folder path—save to your FretDeck folder in Files or Drive.
+        {supportsPicker
+          ? 'Desktop Chrome/Edge opens a Save-As picker so you can choose any folder (including your Google Drive folder).'
+          : 'iPadOS Safari cannot pick a specific folder directly—save the JSON file to your FretDeck folder in Files or Google Drive.'}
       </p>
       {lastImportMeta && (
         <p className="text-xs text-emerald-300">
@@ -2651,7 +2825,7 @@ function ExportFileNameModal({ defaultName, lastImportMeta, onClose, onExport })
           onClick={() => onExport(name)}
           className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-500"
         >
-          Download JSON
+          Save to...
         </button>
       </div>
     </Modal>
