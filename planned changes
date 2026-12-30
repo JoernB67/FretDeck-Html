@@ -1,0 +1,11 @@
+update the effect pedal library, use additional pedals
+in library mode make addting pedals from a drop down lit and an add button
+use sceen space better in stage and rehearsal mode, have top line with name and next buttons etc in one line
+have import export buttons on top of each other
+allow for imges to be pasted into the commens window, e.g. through paste (cmd V), allow the images to be moved with click and hold
+get bpm from web button in edit mode (search for song and suggest the correct bpm)
+allow bpm button in stage mode to give tempo, flashing and sound
+allow to set scroll speed in rehearsal and library moder (add + - button to incease/decrease speed)
+the export json function allows to select GDRIVE but does not allow to find a speciic directory, please change this
+also, the dialogue says "download", might be technically correct but should say  save to
+  
