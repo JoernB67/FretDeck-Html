@@ -1,5 +1,7 @@
 const { useState, useEffect, useMemo, useRef, useCallback, useId } = React;
 
+const APP_VERSION = '2.2.0';
+
 // --- Storage Keys ---
 const KEYS = {
   songs: 'fretdeck_songs',
@@ -253,6 +255,69 @@ const normalizeSelectedPedals = (song, pedalDefaults = DEFAULT_PEDAL_DEFAULTS) =
 const normalizeTuning = (t) => (t && String(t).trim()) || 'Standard';
 
 const normalizeComments = (c) => (typeof c === 'string' ? c : c === null || c === undefined ? '' : String(c));
+
+const normalizeCommentImages = (imgs) => {
+  if (!Array.isArray(imgs)) return [];
+  return imgs
+    .filter((im) => im && typeof im.dataUrl === 'string' && im.dataUrl.startsWith('data:image/'))
+    .map((im, i) => ({
+      id: im.id || `cimg-${Date.now()}-${i}`,
+      dataUrl: im.dataUrl,
+      x: typeof im.x === 'number' ? Math.max(0, Math.min(90, im.x)) : 8,
+      y: typeof im.y === 'number' ? Math.max(0, Math.min(90, im.y)) : 12,
+      width: typeof im.width === 'number' ? Math.max(80, Math.min(480, im.width)) : 180
+    }));
+};
+
+const jsonpRequest = (url, timeoutMs = 6000) =>
+  new Promise((resolve, reject) => {
+    const cbName = `fdJsonp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const script = document.createElement('script');
+    let settled = false;
+    const cleanup = () => {
+      try { delete window[cbName]; } catch { window[cbName] = undefined; }
+      script.remove();
+    };
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error('Request timed out'));
+    }, timeoutMs);
+    window[cbName] = (data) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      cleanup();
+      resolve(data);
+    };
+    script.onerror = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      cleanup();
+      reject(new Error('Network error'));
+    };
+    const sep = url.includes('?') ? '&' : '?';
+    script.src = `${url}${sep}output=jsonp&callback=${cbName}`;
+    document.head.appendChild(script);
+  });
+
+const fetchBpmFromWeb = async (title, artist) => {
+  const q = [title, artist].filter(Boolean).join(' ').trim();
+  if (!q) return { bpm: null, source: null };
+  const searchRes = await jsonpRequest(`https://api.deezer.com/search?q=${encodeURIComponent(q)}&limit=3`);
+  const candidates = Array.isArray(searchRes?.data) ? searchRes.data : [];
+  for (const track of candidates) {
+    if (!track?.id) continue;
+    const detail = await jsonpRequest(`https://api.deezer.com/track/${track.id}`);
+    const bpm = Number(detail?.bpm);
+    if (bpm >= 40 && bpm <= 240) {
+      return { bpm: Math.round(bpm), source: `${detail.title || title} (Deezer)` };
+    }
+  }
+  return { bpm: null, source: null };
+};
 
 const getLineCount = (text) => String(text || '').split('\n').length;
 
@@ -862,19 +927,117 @@ function VideoLinksSection({ videos = [], onChange }) {
   );
 }
 
+function StageTempoButton({ bpm }) {
+  const [playing, setPlaying] = useState(false);
+  const [flash, setFlash] = useState(false);
+  const ctxRef = useRef(null);
+  const timerRef = useRef(null);
+  const flashTimerRef = useRef(null);
+  const beatRef = useRef(0);
+
+  const stop = useCallback(() => {
+    setPlaying(false);
+    setFlash(false);
+    beatRef.current = 0;
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    if (flashTimerRef.current) {
+      clearTimeout(flashTimerRef.current);
+      flashTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!playing) return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx && !ctxRef.current) {
+      ctxRef.current = new AudioCtx();
+    }
+    const safeBpm = Math.max(40, Math.min(240, Number(bpm) || 120));
+    const intervalMs = Math.max(200, Math.round(60000 / safeBpm));
+
+    const triggerBeat = () => {
+      const isDownbeat = beatRef.current % 4 === 0;
+      beatRef.current += 1;
+      setFlash(true);
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+      flashTimerRef.current = setTimeout(() => setFlash(false), 95);
+
+      const ctx = ctxRef.current;
+      if (!ctx) return;
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = isDownbeat ? 1100 : 880;
+      gain.gain.value = isDownbeat ? 0.12 : 0.08;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.045);
+    };
+
+    triggerBeat();
+    timerRef.current = setInterval(triggerBeat, intervalMs);
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+    };
+  }, [playing, bpm]);
+
+  useEffect(() => () => {
+    stop();
+    if (ctxRef.current && ctxRef.current.close) {
+      ctxRef.current.close().catch(() => {});
+    }
+  }, [stop]);
+
+  return (
+    <button
+      type="button"
+      aria-label={playing ? `Stop tempo click (${bpm} BPM)` : `Start tempo click (${bpm} BPM)`}
+      aria-pressed={playing}
+      onClick={() => (playing ? stop() : setPlaying(true))}
+      title="Tap to toggle flashing + audio tempo click"
+      className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition duration-75 shrink-0 ${
+        playing
+          ? flash
+            ? 'border-amber-200 bg-amber-300 text-slate-950 shadow-[0_0_16px_rgba(252,211,77,0.85)]'
+            : 'border-amber-500/70 bg-amber-500/20 text-amber-200'
+          : 'border-slate-700 bg-card text-slate-200 hover:bg-slate-700'
+      }`}
+    >
+      <span
+        className={`h-2 w-2 rounded-full transition-colors duration-75 ${
+          playing ? (flash ? 'bg-slate-950' : 'bg-amber-400') : 'bg-slate-500'
+        }`}
+      />
+      <span className="font-mono">{bpm || 120}</span>
+      <span>BPM</span>
+    </button>
+  );
+}
+
 function LyricsCommentsSplit({
   lyrics = '',
   comments = '',
   onChangeComments,
+  commentImages = [],
+  onChangeCommentImages,
+  onZoomImage,
   fontSize = 16,
   lineHeight = 1.5,
   surfaceClass = 'border-slate-800 bg-surface text-slate-100',
   minLines = 6,
-  commentsPlaceholder = 'Line-synced cues, chord reminders, transitions...'
+  commentsPlaceholder = 'Line-synced cues, chord reminders, transitions... (Cmd/Ctrl+V to paste image)'
 }) {
   const commentsRef = useRef(null);
   const lyricsRef = useRef(null);
+  const containerRef = useRef(null);
+  const dragRef = useRef(null);
   const lineCount = Math.max(minLines, getLineCount(lyrics), getLineCount(comments));
+
   const syncHeights = useCallback(() => {
     const lEl = lyricsRef.current;
     const cEl = commentsRef.current;
@@ -900,6 +1063,77 @@ function LyricsCommentsSplit({
     return () => window.removeEventListener('resize', syncHeights);
   }, [syncHeights]);
 
+  const appendImageFile = useCallback(
+    (file) => {
+      if (!file || !onChangeCommentImages) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result !== 'string' || !reader.result.startsWith('data:image/')) return;
+        const offset = (commentImages.length % 5) * 6;
+        onChangeCommentImages((prev) => [
+          ...(prev || []),
+          {
+            id: `cimg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            dataUrl: reader.result,
+            x: Math.min(70, 8 + offset),
+            y: Math.min(70, 12 + offset),
+            width: 180
+          }
+        ]);
+      };
+      reader.readAsDataURL(file);
+    },
+    [commentImages.length, onChangeCommentImages]
+  );
+
+  const handlePaste = (e) => {
+    if (!onChangeCommentImages || !e.clipboardData) return;
+    const items = Array.from(e.clipboardData.items || []);
+    const imgItem = items.find((item) => item.type && item.type.startsWith('image/'));
+    if (!imgItem) return;
+    const file = imgItem.getAsFile();
+    if (!file) return;
+    e.preventDefault();
+    appendImageFile(file);
+  };
+
+  const handlePointerDownImg = (e, img) => {
+    if (e.target.closest('button')) return;
+    const box = containerRef.current;
+    if (!box || !onChangeCommentImages) return;
+    const rect = box.getBoundingClientRect();
+    e.preventDefault();
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    dragRef.current = {
+      id: img.id,
+      startX: e.clientX,
+      startY: e.clientY,
+      origXPct: img.x,
+      origYPct: img.y,
+      boxW: rect.width || 1,
+      boxH: rect.height || 1
+    };
+  };
+
+  const handlePointerMoveImg = (e) => {
+    const drag = dragRef.current;
+    if (!drag || !onChangeCommentImages) return;
+    const dxPct = ((e.clientX - drag.startX) / drag.boxW) * 100;
+    const dyPct = ((e.clientY - drag.startY) / drag.boxH) * 100;
+    const nextX = Math.max(0, Math.min(88, drag.origXPct + dxPct));
+    const nextY = Math.max(0, Math.min(88, drag.origYPct + dyPct));
+    onChangeCommentImages((prev) =>
+      (prev || []).map((im) => (im.id === drag.id ? { ...im, x: nextX, y: nextY } : im))
+    );
+  };
+
+  const handlePointerUpImg = (e) => {
+    if (dragRef.current) {
+      try { e.currentTarget.releasePointerCapture?.(e.pointerId); } catch {}
+      dragRef.current = null;
+    }
+  };
+
   const sharedBoxStyle = {
     fontSize: `${fontSize}px`,
     lineHeight,
@@ -922,20 +1156,112 @@ function LyricsCommentsSplit({
         </pre>
       </div>
       <div className="flex flex-col gap-1.5 min-w-0">
-        <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+        <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
           <span>Comments</span>
-          <span className="font-mono normal-case text-slate-500">{getLineCount(comments)} lines</span>
+          <div className="flex items-center gap-2">
+            {onChangeCommentImages && (
+              <label
+                className="cursor-pointer rounded border border-slate-700 bg-card px-1.5 py-0.5 font-sans text-[10px] font-medium normal-case text-slate-300 hover:border-sky-500/60 hover:text-white"
+                title="Attach or paste (Cmd/Ctrl+V) an image into comments"
+              >
+                + Img
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    if (f) appendImageFile(f);
+                  }}
+                />
+              </label>
+            )}
+            <span className="font-mono normal-case text-slate-500">{getLineCount(comments)} lines</span>
+          </div>
         </div>
-        <textarea
-          ref={commentsRef}
-          aria-label="Song comments"
-          rows={lineCount}
-          value={comments}
-          onChange={(e) => onChangeComments(e.target.value)}
-          placeholder={commentsPlaceholder}
-          style={sharedBoxStyle}
-          className={`w-full resize-none overflow-hidden rounded-xl border p-4 font-sans placeholder:text-slate-600 focus:border-sky-500/70 focus:outline-none ${surfaceClass}`}
-        />
+        <div ref={containerRef} className="relative">
+          <textarea
+            ref={commentsRef}
+            aria-label="Song comments"
+            rows={lineCount}
+            value={comments}
+            onChange={(e) => onChangeComments(e.target.value)}
+            onPaste={handlePaste}
+            placeholder={commentsPlaceholder}
+            style={sharedBoxStyle}
+            className={`w-full resize-none overflow-hidden rounded-xl border p-4 font-sans placeholder:text-slate-600 focus:border-sky-500/70 focus:outline-none ${surfaceClass}`}
+          />
+          {commentImages.map((img) => (
+            <div
+              key={img.id}
+              data-comment-image={img.id}
+              onPointerDown={(e) => handlePointerDownImg(e, img)}
+              onPointerMove={handlePointerMoveImg}
+              onPointerUp={handlePointerUpImg}
+              onPointerCancel={handlePointerUpImg}
+              style={{ left: `${img.x}%`, top: `${img.y}%`, width: `${img.width}px` }}
+              className="group absolute z-10 max-w-[92%] cursor-grab select-none touch-none rounded-lg border border-sky-400/50 bg-slate-950/90 p-1 shadow-xl active:cursor-grabbing"
+            >
+              <div className="mb-1 flex items-center justify-end gap-1">
+                <button
+                  type="button"
+                  aria-label="Shrink comment image"
+                  onClick={() =>
+                    onChangeCommentImages((prev) =>
+                      (prev || []).map((im) =>
+                        im.id === img.id ? { ...im, width: Math.max(80, im.width - 30) } : im
+                      )
+                    )
+                  }
+                  className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-200 hover:bg-slate-700"
+                >
+                  −
+                </button>
+                <button
+                  type="button"
+                  aria-label="Enlarge comment image"
+                  onClick={() =>
+                    onChangeCommentImages((prev) =>
+                      (prev || []).map((im) =>
+                        im.id === img.id ? { ...im, width: Math.min(480, im.width + 30) } : im
+                      )
+                    )
+                  }
+                  className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-200 hover:bg-slate-700"
+                >
+                  +
+                </button>
+                {onZoomImage && (
+                  <button
+                    type="button"
+                    aria-label="Zoom comment image"
+                    onClick={() => onZoomImage(img.dataUrl)}
+                    className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-sky-300 hover:bg-slate-700"
+                  >
+                    ⤢
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-label="Remove comment image"
+                  onClick={() =>
+                    onChangeCommentImages((prev) => (prev || []).filter((im) => im.id !== img.id))
+                  }
+                  className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] text-white hover:bg-rose-500"
+                >
+                  ✕
+                </button>
+              </div>
+              <img
+                src={img.dataUrl}
+                alt="Comment attachment"
+                draggable={false}
+                className="w-full rounded pointer-events-none"
+              />
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -1205,6 +1531,7 @@ function App() {
       tronicalBank: normalizeTronicalBank(s.tronicalBank),
       tronicalSlot: normalizeTronicalSlot(s.tronicalSlot),
       comments: normalizeComments(s.comments),
+      commentImages: normalizeCommentImages(s.commentImages),
       videos: normalizeVideos(s.videos),
       selectedPedals: normalizeSelectedPedals(s, DEFAULT_PEDAL_DEFAULTS),
       pedalSettings: mergeSongPedalSettings(s.pedalSettings, DEFAULT_PEDAL_DEFAULTS)
@@ -1361,6 +1688,7 @@ function App() {
           ampPreset: s.ampPreset || 'Vox AC30 Chime',
           lyrics: s.lyrics || '',
           comments: normalizeComments(s.comments),
+          commentImages: normalizeCommentImages(s.commentImages),
           syncNotes: s.syncNotes || '',
           tabs: s.tabs || '',
           tabImages: Array.isArray(s.tabImages) ? s.tabImages : [],
@@ -1457,6 +1785,7 @@ function App() {
       tronicalBank: normalizeTronicalBank(songData.tronicalBank),
       tronicalSlot: normalizeTronicalSlot(songData.tronicalSlot),
       comments: normalizeComments(songData.comments),
+      commentImages: normalizeCommentImages(songData.commentImages),
       videos: normalizeVideos(songData.videos),
       selectedPedals: normalizeSelectedPedals(songData, pedalDefaults),
       pedalSettings: mergeSongPedalSettings(songData.pedalSettings, pedalDefaults)
@@ -1515,7 +1844,12 @@ function App() {
           <div className="flex flex-wrap items-center gap-3">
             <GuitarSVG type="Stratocaster" guitars={guitars} className="w-9 h-9" />
             <div>
-              <h1 className="text-lg font-bold tracking-tight text-white">FretDeck</h1>
+              <h1 className="flex items-center gap-2 text-lg font-bold tracking-tight text-white">
+                <span>FretDeck</span>
+                <span className="rounded-md border border-slate-700 bg-card px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-300">
+                  v{APP_VERSION}
+                </span>
+              </h1>
               <p className="text-xs text-slate-400">
                 {songs.length} songs · {setlists.length} setlists
               </p>
@@ -1553,6 +1887,7 @@ function App() {
                   ampPreset: ampPresets[0] || 'Vox AC30 Chime',
                   lyrics: '',
                   comments: '',
+                  commentImages: [],
                   syncNotes: '',
                   tabs: '',
                   tabImages: [],
@@ -1893,6 +2228,19 @@ function App() {
                     const targetId = practiceSong.id;
                     setSongs((prev) => prev.map((s) => (s.id === targetId ? { ...s, comments: val } : s)));
                   }}
+                  commentImages={normalizeCommentImages(practiceSong.commentImages)}
+                  onChangeCommentImages={(updater) => {
+                    const targetId = practiceSong.id;
+                    setSongs((prev) =>
+                      prev.map((s) => {
+                        if (s.id !== targetId) return s;
+                        const curr = normalizeCommentImages(s.commentImages);
+                        const next = typeof updater === 'function' ? updater(curr) : updater;
+                        return { ...s, commentImages: normalizeCommentImages(next) };
+                      })
+                    );
+                  }}
+                  onZoomImage={setZoomImage}
                   fontSize={16}
                   lineHeight={1.5}
                   surfaceClass="border-slate-800 bg-surface text-slate-200"
@@ -2068,6 +2416,7 @@ function App() {
                   {autoScroll ? 'Scrolling' : 'Auto-Scroll'}
                 </button>
                 <ScrollSpeedControl speed={scrollSpeed} onChange={setScrollSpeed} />
+                {currentStageSong && <StageTempoButton bpm={currentStageSong.bpm || 120} />}
               </div>
             </div>
 
@@ -2086,7 +2435,6 @@ function App() {
                       song={currentStageSong}
                       guitars={guitars}
                       pedalDefaults={pedalDefaults}
-                      showBpm={true}
                       onOpenPedal={(songObj, pid) => setEditingPedal({ songId: songObj.id, pedalId: pid })}
                     />
                     {currentStageSong.artist && (
@@ -2120,6 +2468,19 @@ function App() {
                       const targetId = currentStageSong.id;
                       setSongs((prev) => prev.map((s) => (s.id === targetId ? { ...s, comments: val } : s)));
                     }}
+                    commentImages={normalizeCommentImages(currentStageSong.commentImages)}
+                    onChangeCommentImages={(updater) => {
+                      const targetId = currentStageSong.id;
+                      setSongs((prev) =>
+                        prev.map((s) => {
+                          if (s.id !== targetId) return s;
+                          const curr = normalizeCommentImages(s.commentImages);
+                          const next = typeof updater === 'function' ? updater(curr) : updater;
+                          return { ...s, commentImages: normalizeCommentImages(next) };
+                        })
+                      );
+                    }}
+                    onZoomImage={setZoomImage}
                     fontSize={stageFontSize}
                     lineHeight={1.5}
                     surfaceClass="border-slate-800 bg-slate-950/70 text-slate-100"
@@ -2431,12 +2792,54 @@ function SongEditorModal({ song, ampPresets, guitars, pedalDefaults, onClose, on
     tronicalBank: normalizeTronicalBank(song.tronicalBank),
     tronicalSlot: normalizeTronicalSlot(song.tronicalSlot),
     comments: normalizeComments(song.comments),
+    commentImages: normalizeCommentImages(song.commentImages),
     videos: normalizeVideos(song.videos),
     selectedPedals: normalizeSelectedPedals(song, pedalDefaults),
     pedalSettings: mergeSongPedalSettings(song.pedalSettings, pedalDefaults)
   });
   const [fetchingLyrics, setFetchingLyrics] = useState(false);
   const [lyricsStatus, setLyricsStatus] = useState('');
+  const [fetchingBpm, setFetchingBpm] = useState(false);
+  const [bpmStatus, setBpmStatus] = useState('');
+  const tapTimesRef = useRef([]);
+
+  const handleGetBpmFromWeb = async () => {
+    if (!form.title.trim() || fetchingBpm) return;
+    setFetchingBpm(true);
+    setBpmStatus('');
+    try {
+      const res = await fetchBpmFromWeb(form.title.trim(), form.artist.trim());
+      if (res.bpm) {
+        setForm((prev) => ({ ...prev, bpm: res.bpm }));
+        setBpmStatus(`Suggested ${res.bpm} BPM from ${res.source}`);
+      } else {
+        setBpmStatus('No BPM found on Deezer — try Search BPM or Tap.');
+      }
+    } catch {
+      setBpmStatus('BPM lookup failed offline or was blocked.');
+    } finally {
+      setFetchingBpm(false);
+    }
+  };
+
+  const handleTapBpm = () => {
+    const now = Date.now();
+    const recent = tapTimesRef.current.filter((t) => now - t < 3000);
+    recent.push(now);
+    tapTimesRef.current = recent.slice(-6);
+    if (tapTimesRef.current.length >= 2) {
+      const diffs = [];
+      for (let i = 1; i < tapTimesRef.current.length; i += 1) {
+        diffs.push(tapTimesRef.current[i] - tapTimesRef.current[i - 1]);
+      }
+      const avg = diffs.reduce((a, b) => a + b, 0) / diffs.length;
+      const computed = Math.max(40, Math.min(240, Math.round(60000 / avg)));
+      setForm((prev) => ({ ...prev, bpm: computed }));
+      setBpmStatus(`Tapped ${computed} BPM (${tapTimesRef.current.length} taps)`);
+    } else {
+      setBpmStatus('Keep tapping to calculate BPM…');
+    }
+  };
 
   const handleAutoFillLyrics = async () => {
     if (!form.title.trim() || fetchingLyrics) return;
@@ -2528,23 +2931,53 @@ function SongEditorModal({ song, ampPresets, guitars, pedalDefaults, onClose, on
           }}
           className="rounded-xl border border-slate-700 bg-surface px-3 py-2 text-sm text-white"
         />
-        <div className="flex gap-2">
-          <input
-            type="number"
-            value={form.bpm}
-            onChange={(e) => setForm({ ...form, bpm: Number(e.target.value) || 120 })}
-            placeholder="BPM"
-            className="w-1/2 rounded-xl border border-slate-700 bg-surface px-3 py-2 text-sm text-white"
-          />
-          <input
-            type="number"
-            min="1"
-            max="5"
-            value={form.confidence}
-            onChange={(e) => setForm({ ...form, confidence: Number(e.target.value) || 3 })}
-            placeholder="Confidence 1-5"
-            className="w-1/2 rounded-xl border border-slate-700 bg-surface px-3 py-2 text-sm text-white"
-          />
+        <div className="space-y-1">
+          <div className="flex gap-2">
+            <input
+              type="number"
+              aria-label="BPM"
+              value={form.bpm}
+              onChange={(e) => setForm((prev) => ({ ...prev, bpm: Number(e.target.value) || 120 }))}
+              placeholder="BPM"
+              className="w-1/2 rounded-xl border border-slate-700 bg-surface px-3 py-2 text-sm text-white"
+            />
+            <input
+              type="number"
+              min="1"
+              max="5"
+              aria-label="Confidence"
+              value={form.confidence}
+              onChange={(e) => setForm((prev) => ({ ...prev, confidence: Number(e.target.value) || 3 }))}
+              placeholder="Confidence 1-5"
+              className="w-1/2 rounded-xl border border-slate-700 bg-surface px-3 py-2 text-sm text-white"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              disabled={!form.title.trim() || fetchingBpm}
+              onClick={handleGetBpmFromWeb}
+              className="rounded-lg border border-sky-500/40 bg-sky-500/15 px-2 py-0.5 text-[11px] font-semibold text-sky-200 hover:bg-sky-500/25 disabled:opacity-40"
+            >
+              {fetchingBpm ? 'Looking up…' : 'Get BPM'}
+            </button>
+            <button
+              type="button"
+              onClick={handleTapBpm}
+              className="rounded-lg border border-slate-700 bg-card px-2 py-0.5 text-[11px] text-slate-200 hover:bg-slate-700"
+            >
+              Tap
+            </button>
+            <a
+              href={`https://www.google.com/search?q=${encodeURIComponent(`${form.title} ${form.artist} bpm`.trim())}`}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-lg border border-slate-700 bg-card px-2 py-0.5 text-[11px] text-slate-300 hover:bg-slate-700"
+            >
+              Search BPM
+            </a>
+          </div>
+          {bpmStatus && <p className="text-[11px] text-sky-300">{bpmStatus}</p>}
         </div>
       </div>
 

@@ -4,6 +4,14 @@ All notable changes to FretDeck are documented in this file.
 
 ## Unreleased
 
+## 2026-12-30 — v2.2.0 (Batch 2: Version Badge, Comment Images, BPM Lookup & Stage Tempo)
+
+### Added
+- **Visible version badge & cache-busting**: added `v2.2.0` next to `FretDeck` in the top header (`APP_VERSION`) and appended `?v=2.2.0` to `./styles.css` and `./app.js` in `index.html` so browsers load fresh builds automatically after each deploy.
+- **Paste & drag images in Comments (`LyricsCommentsSplit`)**: paste images directly into the Comments box (`Cmd+V` / `Ctrl+V`) or attach via `+ Img`, drag/reposition with mouse or touch (`Pointer Events`), resize (`−` / `+`), zoom (`⤢`), or remove (`✕`). Persists per song in `commentImages` (percentage coordinates survive iPad rotation).
+- **Get BPM from web in `SongEditorModal`**: queries Deezer JSONP for track BPM with clean timeout/fallback, plus a **Tap** tempo calculator and **Search BPM** Google link.
+- **Interactive flashing + sound BPM button in Stage Mode (`StageTempoButton`)**: clicking the BPM button toggles a Web Audio metronome click (accented beat 1) with a bright flashing beat pulse right in the Stage Mode top bar.
+
 ## 2026-12-30 — Batch 1: Pedals, Compact Headers, Scroll Speed & Save Picker
 
 ### Added
